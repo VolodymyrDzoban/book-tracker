@@ -22,6 +22,11 @@ body {
     color: #4A2E2B; /* Контраст із фоном = 11.77:1 */
 }
 
+/* Прозора для CSS Grid обгортка кореневого компонента Vue (#app) */
+.app-layout {
+    display: contents;
+}
+
 /* Використання серифного шрифту для всіх заголовків */
 h1, h2, h3 {
     font-family: 'Merriweather', Georgia, 'Times New Roman', serif;
@@ -287,7 +292,7 @@ main section {
 }
 
 #add-book button[type="submit"]:hover {
-    background-color: #633E3A; /* Світліший темно-коричневий акцентний фон при наведенні*/
+    background-color: #633E3A; /* Світліший темно-коричневий акцентний фон при наведенні */
 }
 
 #add-book button[type="submit"]:active {
@@ -348,31 +353,51 @@ main section {
     flex-shrink: 0;
 }
 
-.book-card .book-status {
+.book-card .book-status,
+.book-card .book-status-badge {
     flex: 1;
     min-width: 0;
-    padding: 4px 4px 4px 0;
+    padding: 4px 8px;
     border: 1px solid #361F1D;
     border-radius: 4px;
     background-color: #FFFDD0;
-    color: #361F1D;
+    color: #361F1D; /* Контраст із фоном = 14.74:1 */
     font: inherit;
     font-size: 0.85em;
+    font-weight: bold;
+    text-align: center;
     cursor: pointer;
+    transition: background-color 0.2s, transform 0.1s;
 }
 
-.book-card .book-status:focus {
+.book-card .book-status-badge:hover {
+    background-color: #FDF5E6;
+}
+
+.book-card .book-status-badge:active {
+    transform: scale(0.97);
+}
+
+.book-card .book-status:focus,
+.book-card .book-status-badge:focus,
+.status-indicator:focus {
     outline: 2px solid #361F1D;
     outline-offset: 2px;
 }
 
-/* Деталі дизайну: Кольоровий індикатор статусу */
+/* Деталі дизайну: Кольоровий індикатор статусу (клікабельний) */
 .status-indicator {
     width: calc(100% + 24px);
     margin-left: -12px;
     margin-right: -12px;
     height: 12px;
     flex-shrink: 0;
+    cursor: pointer;
+    transition: filter 0.2s;
+}
+
+.status-indicator:hover {
+    filter: brightness(1.1);
 }
 
 .status-indicator.not-reading { background-color: #D32F2F; } /* Червоний */

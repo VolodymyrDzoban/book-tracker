@@ -9,6 +9,8 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Merriweather:wght@400;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="css/style.css">
+    <!-- Підключення Vue 3 через офіційний CDN без збірки -->
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
     <script src="js/script.js" defer></script>
 </head>
 <body>
@@ -24,74 +26,140 @@
         </nav>
     </header>
 
-    <main>
-        <section id="add-book">
-            <h2>Додати книгу</h2>
-            <form action="#" method="post">
-                <div>
-                    <label for="book-title">Назва книги:</label>
-                    <input type="text" id="book-title" name="title" placeholder="Введіть назву..." required>
+    <!-- Кореневий контейнер Vue-застосунку (використовує display: contents для збереження Grid-сітки body) -->
+    <div id="app" class="app-layout">
+        <main>
+            <section id="add-book">
+                <h2>Додати книгу</h2>
+                <form action="#" method="post" @submit.prevent="handleAddBook" ref="addBookForm">
+                    <div>
+                        <label for="book-title">Назва книги:</label>
+                        <input
+                            type="text"
+                            id="book-title"
+                            name="title"
+                            v-model="newBook.title"
+                            @input="validateTitle($event.target)"
+                            ref="titleInput"
+                            placeholder="Введіть назву..."
+                            required
+                        >
+                    </div>
+
+                    <div>
+                        <label for="book-author">Автор:</label>
+                        <input
+                            type="text"
+                            id="book-author"
+                            name="author"
+                            v-model="newBook.author"
+                            @input="validateAuthor($event.target)"
+                            ref="authorInput"
+                            placeholder="Введіть ім'я автора..."
+                            pattern="[^0-9]+"
+                            required
+                        >
+                    </div>
+
+                    <div>
+                        <label for="book-pages">Кількість сторінок:</label>
+                        <input
+                            type="number"
+                            id="book-pages"
+                            name="pages"
+                            v-model="newBook.pages"
+                            @input="validatePages($event.target)"
+                            @keydown="blockInvalidNumberKeys"
+                            ref="pagesInput"
+                            placeholder="Введіть кількість сторінок..."
+                            min="1"
+                            max="10000"
+                            required
+                        >
+                    </div>
+
+                    <div>
+                        <label for="book-status">Статус:</label>
+                        <select id="book-status" name="status" v-model="newBook.status">
+                            <option value="not-reading">Не почато</option>
+                            <option value="reading">Читається</option>
+                            <option value="finished">Прочитано</option>
+                        </select>
+                    </div>
+
+                    <button type="submit">Додати книгу</button>
+                </form>
+            </section>
+
+            <section id="my-books">
+                <h2>Мої книги</h2>
+                <!-- Рендер списку циклом v-for із обов'язковим :key за унікальним id -->
+                <div class="cards" id="books-list">
+                    <book-row
+                        v-for="book in books"
+                        :key="book.id"
+                        :id="book.id"
+                        :title="book.title"
+                        :author="book.author"
+                        :pages="book.pages"
+                        :status="book.status"
+                        @toggle-status="toggleStatus"
+                    ></book-row>
+                </div>
+            </section>
+
+            <section id="find-books">
+                <h2>Знайти книги</h2>
+                <form id="book-search-form" @submit.prevent="handleSearchSubmit">
+                    <label for="book-search-title">Назва книги:</label>
+                    <input
+                        type="search"
+                        id="book-search-title"
+                        name="title"
+                        v-model="searchQuery"
+                        ref="searchInput"
+                        placeholder="Введіть назву книги..."
+                        required
+                    >
+                    <button type="submit" :disabled="isSearching">Знайти</button>
+                </form>
+
+                <p id="book-search-status" role="status" aria-live="polite">{{ searchStatus }}</p>
+
+                <div id="book-search-error" role="alert" v-show="searchError">
+                    <p>Не вдалося виконати пошук. Перевірте з’єднання та спробуйте ще раз.</p>
+                    <button
+                        type="button"
+                        id="book-search-retry"
+                        :disabled="isSearching"
+                        @click="retrySearch"
+                    >
+                        Повторити
+                    </button>
                 </div>
 
-                <div>
-                    <label for="book-author">Автор:</label>
-                    <input type="text" id="book-author" name="author" placeholder="Введіть ім'я автора..." pattern="[^0-9]+" required>
+                <div id="book-search-results" class="search-results" aria-live="polite">
+                    <article
+                        v-for="result in searchResults"
+                        :key="result.key"
+                        class="search-result"
+                    >
+                        <h3>{{ result.title }}</h3>
+                        <p>Автор: {{ result.author }}</p>
+                        <p>Перший рік видання: {{ result.year }}</p>
+                    </article>
                 </div>
+            </section>
+        </main>
 
-                <div>
-                    <label for="book-pages">Кількість сторінок:</label>
-                    <input type="number" id="book-pages" name="pages" placeholder="Введіть кількість сторінок..." min="1" max="10000" required>
-                </div>
-
-                <div>
-                    <label for="book-status">Статус:</label>
-                    <select id="book-status" name="status">
-                        <option value="not-reading">Не почато</option>
-                        <option value="reading" selected>Читається</option>
-                        <option value="finished">Прочитано</option>
-                    </select>
-                </div>
-
-                <button type="submit">Додати книгу</button>
-            </form>
-        </section>
-
-        <section id="my-books">
-            <h2>Мої книги</h2>
-            <div class="cards" id="books-list">
-                <article class="book-card">
-                    <h3>Назва книги</h3>
-                    <p><strong>Автор:</strong> Ім'я автора</p>
-                    <p><strong>Сторінок:</strong> 0</p>
-                    <p><strong>Статус:</strong> Читається</p>
-                    <div class="status-indicator reading"></div>
-                </article>
-            </div>
-        </section>
-
-        <section id="find-books">
-            <h2>Знайти книги</h2>
-            <form id="book-search-form">
-                <label for="book-search-title">Назва книги:</label>
-                <input type="search" id="book-search-title" name="title" placeholder="Введіть назву книги..." required>
-                <button type="submit">Знайти</button>
-            </form>
-            <p id="book-search-status" role="status" aria-live="polite"></p>
-            <div id="book-search-error" role="alert" hidden>
-                <p>Не вдалося виконати пошук. Перевірте з’єднання та спробуйте ще раз.</p>
-                <button type="button" id="book-search-retry">Повторити</button>
-            </div>
-            <div id="book-search-results" class="search-results" aria-live="polite"></div>
-        </section>
-    </main>
-
-    <aside id="reading-stats">
-        <h2>Статистика читання</h2>
-        <p id="books-count">Усього книг: 0</p>
-        <p id="finished-count">Прочитано: 0</p>
-        <p id="reading-count">Читається: 0</p>
-        <p id="not-reading-count">Не почато: 0</p>
-    </aside>
+        <aside id="reading-stats">
+            <h2>Статистика читання</h2>
+            <p id="books-count">Усього книг: {{ books.length }}</p>
+            <p id="finished-count">Прочитано: {{ finishedCount }}</p>
+            <p id="reading-count">Читається: {{ readingCount }}</p>
+            <p id="not-reading-count">Не почато: {{ notReadingCount }}</p>
+        </aside>
+    </div>
 
     <footer>
         <p><strong>Автор сайту:</strong> Володимир Дзьобань</p>
