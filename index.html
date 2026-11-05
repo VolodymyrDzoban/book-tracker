@@ -26,9 +26,14 @@
         </nav>
     </header>
 
-    <!-- Кореневий контейнер Vue-застосунку (використовує display: contents для збереження Grid-сітки body) -->
+    <!-- Кореневий контейнер Vue-застосунку -->
     <div id="app" class="app-layout">
         <main>
+            <!-- Повідомлення користувачу, якщо IndexedDB недоступна -->
+            <div v-if="storageError" id="storage-error" class="storage-alert" role="alert">
+                <p>{{ storageError }}</p>
+            </div>
+
             <section id="add-book">
                 <h2>Додати книгу</h2>
                 <form action="#" method="post" @submit.prevent="handleAddBook" ref="addBookForm">
@@ -87,23 +92,53 @@
                         </select>
                     </div>
 
+                    <div>
+                        <label for="book-rating">Оцінка (1–5):</label>
+                        <select id="book-rating" name="rating" v-model.number="newBook.rating">
+                            <option :value="5">5 ★ — Відмінно</option>
+                            <option :value="4">4 ★ — Добре</option>
+                            <option :value="3">3 ★ — Нормально</option>
+                            <option :value="2">2 ★ — Слабко</option>
+                            <option :value="1">1 ★ — Погано</option>
+                        </select>
+                    </div>
+
                     <button type="submit">Додати книгу</button>
                 </form>
             </section>
 
             <section id="my-books">
                 <h2>Мої книги</h2>
+
+                <!-- Фільтр за статусом, що застосовується до масиву, отриманого з getAllItems() -->
+                <div class="filter-bar" role="region" aria-label="Фільтр книг за статусом">
+                    <label for="status-filter">Фільтр за статусом:</label>
+                    <select id="status-filter" v-model="statusFilter">
+                        <option value="all">Усі книги ({{ books.length }})</option>
+                        <option value="reading">Читається ({{ readingCount }})</option>
+                        <option value="finished">Прочитано ({{ finishedCount }})</option>
+                        <option value="not-reading">Не почато ({{ notReadingCount }})</option>
+                    </select>
+                </div>
+
+                <p v-if="filteredBooks.length === 0" class="empty-books-msg" role="status">
+                    За обраним фільтром книг немає.
+                </p>
+
                 <!-- Рендер списку циклом v-for із обов'язковим :key за унікальним id -->
-                <div class="cards" id="books-list">
+                <div class="cards" id="books-list" v-else>
                     <book-row
-                        v-for="book in books"
+                        v-for="book in filteredBooks"
                         :key="book.id"
                         :id="book.id"
                         :title="book.title"
                         :author="book.author"
                         :pages="book.pages"
                         :status="book.status"
+                        :rating="book.rating"
                         @toggle-status="toggleStatus"
+                        @update-rating="updateRating"
+                        @delete-book="removeBook"
                     ></book-row>
                 </div>
             </section>
