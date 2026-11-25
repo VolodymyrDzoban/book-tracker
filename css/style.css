@@ -357,6 +357,13 @@ main section {
     transform: scale(0.98);
 }
 
+#add-book input[type="number"]:disabled {
+    background-color: #E8DFC8;
+    color: #633E3A;
+    cursor: not-allowed;
+    opacity: 0.85;
+}
+
 /* Картки книг */
 .cards {
     display: grid;
@@ -534,6 +541,171 @@ footer {
     margin-top: 10px;
     padding: 10px;
     font-size: 0.8rem;
+}
+
+/* ==========================================================================
+   КП №12 (ВАРІАНТ 9): CSS-анімований прогрес-бар читання «Сторінка X із Y»
+   Ширина заповнення плавно змінюється через transition при оновленні прогресу,
+   а при досягненні 100% одноразово спрацьовує м'яка анімація завершення.
+   ========================================================================== */
+@keyframes progress-complete-pulse {
+    0% {
+        transform: scaleY(1);
+        filter: brightness(1);
+    }
+    50% {
+        transform: scaleY(1.2);
+        filter: brightness(1.18);
+    }
+    100% {
+        transform: scaleY(1);
+        filter: brightness(1);
+    }
+}
+
+.book-author {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    width: 100%;
+}
+
+.reading-progress {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.reading-progress__meta {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 4px;
+    font-size: clamp(0.68rem, 7.2cqw, 0.85rem);
+    font-weight: bold;
+    color: #361F1D;
+}
+
+.reading-progress__percent {
+    flex-shrink: 0;
+}
+
+.reading-progress__track {
+    width: 100%;
+    height: 9px;
+    background-color: #FDF5E6;
+    border: 1px solid #361F1D;
+    border-radius: 999px;
+    overflow: hidden;
+}
+
+.reading-progress__track--overall {
+    height: 12px;
+    margin-top: 6px;
+}
+
+.reading-progress__fill {
+    height: 100%;
+    width: 0%;
+    border-radius: 999px;
+    background-color: #D32F2F;
+    /* Плавна анімація ширини смуги та кольору при оновленні прогресу книги */
+    transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.35s ease;
+    will-change: width;
+}
+
+.reading-progress__fill--not-reading {
+    background-color: #D32F2F;
+}
+
+.reading-progress__fill--reading {
+    background-color: #E6A100;
+}
+
+.reading-progress__fill--finished {
+    background-color: #388E3C;
+    animation: progress-complete-pulse 0.55s ease 1;
+}
+
+.reading-progress__controls {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    width: 100%;
+}
+
+.progress-step-btn {
+    padding: 2px 5px;
+    border: 1px solid #361F1D;
+    border-radius: 4px;
+    background-color: #4A2E2B;
+    color: #FFFDD0;
+    font-size: clamp(0.65rem, 6.5cqw, 0.78rem);
+    font-weight: bold;
+    line-height: 1.2;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background-color 0.2s, transform 0.1s;
+}
+
+.progress-step-btn:hover:not(:disabled) {
+    background-color: #633E3A;
+}
+
+.progress-step-btn:active:not(:disabled) {
+    transform: scale(0.94);
+}
+
+.progress-step-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+.progress-page-input {
+    flex: 1;
+    min-width: 0;
+    padding: 2px 4px;
+    border: 1px solid #361F1D;
+    border-radius: 4px;
+    background-color: #FFFDD0;
+    color: #361F1D;
+    font-size: clamp(0.68rem, 7cqw, 0.82rem);
+    font-weight: bold;
+    text-align: center;
+    -moz-appearance: textfield;
+    appearance: textfield;
+}
+
+.progress-page-input::-webkit-outer-spin-button,
+.progress-page-input::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+}
+
+.progress-step-btn:focus,
+.progress-page-input:focus {
+    outline: 2px solid #361F1D;
+    outline-offset: 1px;
+}
+
+.overall-progress {
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid rgba(54, 31, 29, 0.25);
+}
+
+.overall-progress__label {
+    font-size: clamp(0.8rem, 5.5cqw, 1rem);
+    font-weight: bold;
+}
+
+/* Коректне вимкнення анімацій для користувачів із prefers-reduced-motion (Крок 8) */
+@media (prefers-reduced-motion: reduce) {
+    .reading-progress__fill {
+        transition: none;
+        animation: none;
+    }
 }
 
 /* Адаптивність */

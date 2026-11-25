@@ -73,7 +73,7 @@
                             id="book-pages"
                             name="pages"
                             v-model="newBook.pages"
-                            @input="validatePages($event.target)"
+                            @input="onNewBookPagesInput($event.target)"
                             @keydown="blockInvalidNumberKeys"
                             ref="pagesInput"
                             placeholder="Введіть кількість сторінок..."
@@ -83,9 +83,32 @@
                         >
                     </div>
 
+                   <div>
+                        <label for="book-current-page">Поточна сторінка:</label>
+                        <input
+                            type="number"
+                            id="book-current-page"
+                            name="currentPage"
+                            v-model="newBook.currentPage"
+                            @input="onNewBookCurrentPageInput($event.target)"
+                            @keydown="blockInvalidNumberKeys"
+                            ref="currentPageInput"
+                            :placeholder="currentPagePlaceholder"
+                            :min="currentPageMin"
+                            :max="currentPageMax"
+                            :disabled="isCurrentPageLocked"
+                            required
+                        >
+                    </div>
+
                     <div>
                         <label for="book-status">Статус:</label>
-                        <select id="book-status" name="status" v-model="newBook.status">
+                        <select
+                            id="book-status"
+                            name="status"
+                            v-model="newBook.status"
+                            @change="onNewBookStatusChange"
+                        >
                             <option value="not-reading">Не почато</option>
                             <option value="reading">Читається</option>
                             <option value="finished">Прочитано</option>
@@ -134,10 +157,12 @@
                         :title="book.title"
                         :author="book.author"
                         :pages="book.pages"
+                        :current-page="book.currentPage"
                         :status="book.status"
                         :rating="book.rating"
                         @toggle-status="toggleStatus"
                         @update-rating="updateRating"
+                        @update-progress="updateProgress"
                         @delete-book="removeBook"
                     ></book-row>
                 </div>
@@ -193,6 +218,30 @@
             <p id="finished-count">Прочитано: {{ finishedCount }}</p>
             <p id="reading-count">Читається: {{ readingCount }}</p>
             <p id="not-reading-count">Не почато: {{ notReadingCount }}</p>
+
+            <!-- Загальний CSS-анімований прогрес-бар читання всієї бібліотеки (КП №12, Варіант 9) -->
+            <div class="overall-progress">
+                <p class="overall-progress__label">
+                    Сторінок: {{ totalCurrentPages }} із {{ totalPagesAll }} ({{ overallProgressPercent }}%)
+                </p>
+                <div
+                    class="reading-progress__track reading-progress__track--overall"
+                    role="progressbar"
+                    :aria-valuenow="totalCurrentPages"
+                    aria-valuemin="0"
+                    :aria-valuemax="totalPagesAll"
+                    :aria-label="'Загальний прогрес читання: ' + totalCurrentPages + ' із ' + totalPagesAll + ' сторінок'"
+                >
+                    <div
+                        class="reading-progress__fill"
+                        :class="{
+                            'reading-progress__fill--finished': overallProgressPercent === 100,
+                            'reading-progress__fill--reading': overallProgressPercent > 0 && overallProgressPercent < 100
+                        }"
+                        :style="{ width: overallProgressPercent + '%' }"
+                    ></div>
+                </div>
+            </div>
         </aside>
     </div>
 
