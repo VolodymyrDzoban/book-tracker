@@ -1,0 +1,12 @@
+{
+  "name": "book-tracker-server",
+  "version": "1.0.0",
+  "description": "Локальний Express-сервер для трекера прочитаних книг",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2"
+  }
+}

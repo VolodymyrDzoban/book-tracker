@@ -2,6 +2,8 @@
 // Hash-роутинг (location.hash + hashchange) працює без серверних налаштувань навіть через file://.
 
 const OPEN_LIBRARY_SEARCH_URL = 'https://openlibrary.org/search.json';
+// Локальний API-ендпоінт Node.js/Express сервера
+const LOCAL_BOOKS_API_URL = '/api/books';
 
 const LOCAL_STORAGE_KEY = 'bookTrackerItems';
 const MIGRATION_FLAG_KEY = 'bookTrackerMigrated';
@@ -1067,40 +1069,47 @@ Vue.createApp({
             });
         },
 
-        async searchBooks(query) {
+        // Шукає книги через локальний Node.js/Express API (/api/books)
+        async searchBooks(query = '') {
             this.lastSearchQuery = query;
-            this.searchStatus = 'Шукаємо книги…';
+            this.searchStatus = 'Завантажуємо книги з локального сервера…';
             this.searchError = false;
             this.searchResults = [];
             this.isSearching = true;
 
             try {
-                const params = new URLSearchParams({ q: query, limit: '12' });
-                const response = await fetch(`${OPEN_LIBRARY_SEARCH_URL}?${params}`);
+                const url = query
+                    ? `${LOCAL_BOOKS_API_URL}?${new URLSearchParams({ q: query })}`
+                    : LOCAL_BOOKS_API_URL;
+
+                const response = await fetch(url);
                 if (!response.ok) {
-                    throw new Error(`Open Library returned ${response.status}`);
+                    throw new Error(`Local API returned ${response.status}`);
                 }
+
                 const data = await response.json();
-
-                if (!Array.isArray(data.docs)) {
-                    throw new Error('Open Library response does not contain a docs array');
+                if (!Array.isArray(data)) {
+                    throw new Error('Local API response is not an array');
                 }
 
-                if (data.docs.length === 0) {
-                    this.searchStatus = 'За цим запитом книг не знайдено.';
+                if (data.length === 0) {
+                    this.searchStatus = 'За цим запитом книг у локальному каталозі не знайдено.';
                     return;
                 }
-                console.log(data);
 
-                this.searchResults = data.docs.slice(0, 12).map((book, index) => ({
-                    key: book.key || `${book.title || 'book'}-${index}`,
+                this.searchResults = data.map((book) => ({
+                    key: book.id,
                     title: book.title || 'Назва невідома',
-                    author: book.author_name?.join(', ') || 'Не вказаний',
-                    year: book.first_publish_year || 'Невідомий'
+                    author: book.author || 'Не вказаний',
+                    year: book.year || 'Невідомий',
+                    status: STATUS_LABELS[book.status] || book.status || 'Невідомий'
                 }));
-                this.searchStatus = 'Перші 12 результатів.';
+
+                this.searchStatus = query
+                    ? `Знайдено книг: ${data.length}.`
+                    : `Увесь локальний каталог (${data.length} книг).`;
             } catch (error) {
-                console.error('Помилка пошуку книг:', error);
+                console.error('Помилка запиту до локального сервера:', error);
                 this.searchStatus = '';
                 this.searchError = true;
             } finally {
@@ -1110,22 +1119,11 @@ Vue.createApp({
 
         handleSearchSubmit() {
             const query = this.searchQuery.trim();
-
-            if (!query) {
-                this.searchStatus = 'Введіть назву книги для пошуку.';
-                if (this.$refs.searchInput) {
-                    this.$refs.searchInput.focus();
-                }
-                return;
-            }
-
             this.searchBooks(query);
         },
 
         retrySearch() {
-            if (this.lastSearchQuery) {
-                this.searchBooks(this.lastSearchQuery);
-            }
+            this.searchBooks(this.lastSearchQuery);
         }
     },
     async mounted() {

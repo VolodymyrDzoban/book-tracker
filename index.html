@@ -339,19 +339,17 @@
                 </form>
             </section>
 
-            <!-- МАРШРУТ "/search" — пошук через Open Library Search API -->
             <section v-else-if="currentView === 'search'" id="find-books">
                 <h2>Знайти книги</h2>
                 <form id="book-search-form" @submit.prevent="handleSearchSubmit">
-                    <label for="book-search-title">Назва книги:</label>
+                    <label for="book-search-title">Назва або автор:</label>
                     <input
                         type="search"
                         id="book-search-title"
                         name="title"
                         v-model="searchQuery"
                         ref="searchInput"
-                        placeholder="Введіть назву книги..."
-                        required
+                        placeholder="Введіть назву чи залиште порожнім для всього каталогу..."
                     >
                     <button type="submit" :disabled="isSearching">Знайти</button>
                 </form>
@@ -359,7 +357,7 @@
                 <p id="book-search-status" role="status" aria-live="polite">{{ searchStatus }}</p>
 
                 <div id="book-search-error" role="alert" v-show="searchError">
-                    <p>Не вдалося виконати пошук. Перевірте з’єднання та спробуйте ще раз.</p>
+                    <p>Не вдалося отримати дані з локального сервера. Перевірте, чи запущено Node.js, та спробуйте ще раз.</p>
                     <button
                         type="button"
                         id="book-search-retry"
@@ -378,7 +376,8 @@
                     >
                         <h3>{{ result.title }}</h3>
                         <p>Автор: {{ result.author }}</p>
-                        <p>Перший рік видання: {{ result.year }}</p>
+                        <p>Рік видання: {{ result.year }}</p>
+                        <p>Статус: {{ result.status }}</p>
                     </article>
                 </div>
             </section>

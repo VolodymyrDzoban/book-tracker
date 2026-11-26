@@ -1,0 +1,74 @@
+[
+  {
+    "id": 1,
+    "title": "Захар Беркут",
+    "author": "Іван Франко",
+    "year": 1883,
+    "pages": 256,
+    "status": "finished",
+    "rating": 5
+  },
+  {
+    "id": 2,
+    "title": "Тигролови",
+    "author": "Іван Багряний",
+    "year": 1944,
+    "pages": 304,
+    "status": "reading",
+    "rating": 5
+  },
+  {
+    "id": 3,
+    "title": "Кобзар",
+    "author": "Тарас Шевченко",
+    "year": 1840,
+    "pages": 412,
+    "status": "finished",
+    "rating": 5
+  },
+  {
+    "id": 4,
+    "title": "Місто",
+    "author": "Валер'ян Підмогильний",
+    "year": 1928,
+    "pages": 288,
+    "status": "not-reading",
+    "rating": 4
+  },
+  {
+    "id": 5,
+    "title": "Тіні забутих предків",
+    "author": "Михайло Коцюбинський",
+    "year": 1911,
+    "pages": 160,
+    "status": "finished",
+    "rating": 5
+  },
+  {
+    "id": 6,
+    "title": "Лісова пісня",
+    "author": "Леся Українка",
+    "year": 1911,
+    "pages": 144,
+    "status": "finished",
+    "rating": 5
+  },
+  {
+    "id": 7,
+    "title": "1984",
+    "author": "Джордж Орвелл",
+    "year": 1949,
+    "pages": 328,
+    "status": "reading",
+    "rating": 5
+  },
+  {
+    "id": 8,
+    "title": "Дюна",
+    "author": "Френк Герберт",
+    "year": 1965,
+    "pages": 656,
+    "status": "not-reading",
+    "rating": 4
+  }
+]
