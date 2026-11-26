@@ -1,24 +1,25 @@
-// Обрано фреймворк Vue 3, оскільки його глобальна CDN-збірка працює напряму в браузері
-// без додаткової трансляції JSX через Babel та дозволяє декларативно керувати списком книг,
-// фільтрацією, локальними сховищами (localStorage / IndexedDB), пошуком і CSS-прогрес-баром.
+// Обрано фреймворк Vue 3 (CDN без збірки) + власний клієнтський hash-based роутер без фреймворк-роутера.
+// Hash-роутинг (location.hash + hashchange) працює без серверних налаштувань навіть через file://.
 
-// Базова адреса Open Library Search API.
 const OPEN_LIBRARY_SEARCH_URL = 'https://openlibrary.org/search.json';
 
-// Ключі для роботи з localStorage та параметри схеми IndexedDB
 const LOCAL_STORAGE_KEY = 'bookTrackerItems';
 const MIGRATION_FLAG_KEY = 'bookTrackerMigrated';
 const DB_NAME = 'BookTrackerDB';
 const DB_VERSION = 1;
 const STORE_NAME = 'books';
 
+const VALID_STATUSES = ['not-reading', 'reading', 'finished'];
+const STATUS_LABELS = {
+    'not-reading': 'Не почато',
+    'reading': 'Читається',
+    'finished': 'Прочитано'
+};
+
 console.log("script.js підключено");
 
 // ============================================================================
-// Модель даних Варіанта 9 (розширена для КП №12 полем currentPage)
-// Кожен запис книги у сховищі "books" (keyPath: "id") містить поля:
-// id (число), title (рядок), author (рядок), pages (число), currentPage (число 0..pages),
-// status ('not-reading' | 'reading' | 'finished'), finished (boolean), rating (1..5).
+// Модель даних Варіанта 9
 // ============================================================================
 const DEFAULT_BOOKS = [
     { id: 1, title: "Book 1", author: "Іван Франко", pages: 100, currentPage: 100, finished: true, status: "finished", rating: 5 },
@@ -29,8 +30,117 @@ const DEFAULT_BOOKS = [
 ];
 
 // ============================================================================
-// КП №12 (Крок 4): Функція обчислення поточного прогресу читання «сторінка X із Y»
-// Читає реальні значення currentPage і pages із запису книги та повертає відсоток (0..100).
+// КП №13: Клієнтський hash-based роутер (таблиця маршрутів, matchRoute, view-функції)
+// ============================================================================
+
+// View-функції оновлюють стан поточного екрану у єдиному контейнері <main id="router-view">,
+// повторно використовуючи компонент BookRow та дані з IndexedDB без дублювання розмітки.
+function renderHomeView(params, app) {
+    app.currentView = 'home';
+    app.routeParams = {};
+    app.statusFilter = 'all';
+    document.title = 'Усі книги — Трекер прочитаних книг';
+}
+
+function renderBookDetailView(params, app) {
+    app.currentView = 'detail';
+    app.routeParams = { id: params.id };
+    document.title = `Книга #${params.id} — Трекер прочитаних книг`;
+}
+
+function renderStatusFilterView(params, app) {
+    if (!VALID_STATUSES.includes(params.status)) {
+        renderNotFoundView(app);
+        return;
+    }
+    app.currentView = 'status';
+    app.routeParams = { status: params.status };
+    app.statusFilter = params.status;
+    document.title = `${STATUS_LABELS[params.status]} — Трекер прочитаних книг`;
+}
+
+function renderAddBookView(params, app) {
+    app.currentView = 'add';
+    app.routeParams = {};
+    document.title = 'Додати книгу — Трекер прочитаних книг';
+    app.$nextTick(() => {
+        app.initFormValidation();
+    });
+}
+
+function renderSearchView(params, app) {
+    app.currentView = 'search';
+    app.routeParams = {};
+    document.title = 'Знайти книги — Трекер прочитаних книг';
+}
+
+function renderNotFoundView(app) {
+    app.currentView = 'not-found';
+    app.routeParams = {};
+    document.title = '404 — Сторінку не знайдено';
+}
+
+// Таблиця маршрутів Варіанта 9 («Трекер прочитаних книг»):
+// "/" — головний список книг; "/books/:id" — сторінка деталей книги за id;
+// "/status/:status" — фільтр за полем status; "/add" і "/search" — форма додавання та пошук API.
+const routes = [
+    { path: '/', view: renderHomeView },
+    { path: '/books/:id', view: renderBookDetailView },
+    { path: '/status/:status', view: renderStatusFilterView },
+    { path: '/add', view: renderAddBookView },
+    { path: '/search', view: renderSearchView }
+];
+
+// Нормалізує шлях із location.hash (завжди починається з "/")
+function normalizeRoutePath(rawPath) {
+    if (!rawPath) return '/';
+    const cleaned = rawPath.startsWith('#') ? rawPath.slice(1) : rawPath;
+    if (!cleaned || cleaned === '/') return '/';
+    return cleaned.startsWith('/') ? cleaned : `/${cleaned}`;
+}
+
+// Зіставляє поточний шлях із таблицею routes та витягує параметри (:id, :status)
+function matchRoute(path) {
+    const normalized = normalizeRoutePath(path);
+    const pathParts = normalized.split('/').filter(Boolean);
+
+    for (const route of routes) {
+        const routeParts = route.path.split('/').filter(Boolean);
+        if (routeParts.length !== pathParts.length) continue;
+
+        const params = {};
+        const isMatch = routeParts.every((part, i) => {
+            if (part.startsWith(':')) {
+                params[part.slice(1)] = decodeURIComponent(pathParts[i]);
+                return true;
+            }
+            return part === pathParts[i];
+        });
+
+        if (isMatch) {
+            return { view: route.view, params };
+        }
+    }
+
+    return null;
+}
+
+// Повертає поточний маршрут із location.hash
+function getCurrentHashPath() {
+    return normalizeRoutePath(location.hash.slice(1) || '/');
+}
+
+// Програмна навігація без перезавантаження сторінки
+function navigate(path) {
+    const normalized = normalizeRoutePath(path);
+    const targetHash = `#${normalized}`;
+    if (location.hash !== targetHash) {
+        location.hash = targetHash;
+    }
+}
+
+// ============================================================================
+// КП №12: Функція обчислення прогресу читання «сторінка X із Y»
 // ============================================================================
 function calculateReadingProgress(currentPage, totalPages) {
     const safeTotal = Math.max(1, Math.floor(Number(totalPages) || 1));
@@ -44,16 +154,13 @@ function calculateReadingProgress(currentPage, totalPages) {
     };
 }
 
-// Допоміжна функція нормалізації запису книги (гарантує наявність id, pages, currentPage, status, rating)
 function normalizeBook(book, fallbackId) {
-    const validStatuses = ['not-reading', 'reading', 'finished'];
     const pages = Number(book.pages) > 0 ? Math.floor(Number(book.pages)) : 100;
-    const status = validStatuses.includes(book.status)
+    const status = VALID_STATUSES.includes(book.status)
         ? book.status
         : (book.finished ? 'finished' : 'not-reading');
     const ratingNum = Number(book.rating);
 
-    // Якщо запис залишився з попередньої роботи без поля currentPage — визначаємо значення за статусом
     let currentPage;
     if (status === 'not-reading') {
         currentPage = 0;
@@ -84,7 +191,7 @@ function normalizeBook(book, fallbackId) {
 }
 
 // ============================================================================
-// Збереження та читання даних із localStorage (JSON.stringify / JSON.parse)
+// Робота з localStorage та IndexedDB (КП №11)
 // ============================================================================
 
 function saveToLocalStorage(items) {
@@ -107,10 +214,6 @@ function loadFromLocalStorage() {
         return [];
     }
 }
-
-// ============================================================================
-// Асинхронна робота з IndexedDB (сховище "books", keyPath: "id")
-// ============================================================================
 
 function openDB() {
     return new Promise((resolve, reject) => {
@@ -193,10 +296,6 @@ async function deleteItem(id) {
     });
 }
 
-// ============================================================================
-// Одноразова міграція даних із localStorage в IndexedDB
-// ============================================================================
-
 async function migrateFromLocalStorageIfNeeded() {
     if (!localStorage.getItem(LOCAL_STORAGE_KEY) && localStorage.getItem(MIGRATION_FLAG_KEY) !== 'true') {
         saveToLocalStorage(DEFAULT_BOOKS);
@@ -225,7 +324,6 @@ async function migrateFromLocalStorageIfNeeded() {
     return existingInDB;
 }
 
-// Функція для обчислення загальної кількості сторінок прочитаних книг
 function totalReadPages(books) {
     let total = 0;
 
@@ -243,59 +341,27 @@ function totalReadPages(books) {
 const pagesPerDay = (pages, days) => Math.round(pages / days);
 
 // ============================================================================
-// Компонент BookRow
-// Приймає дані через props (id, title, author, pages, currentPage, status, rating).
-// Передає події батьківському компоненту:
-// - toggle-status(id): циклічне перемикання статусу Не почато -> Читається -> Прочитано
-// - update-rating({ id, rating }): зміна рейтингу книги
-// - update-progress({ id, currentPage }): оновлення поточної сторінки читання (КП №12)
-// - delete-book(id): видалення книги зі сховища IndexedDB
+// Компонент BookRow (повторно використовується на маршрутах "/" та "/status/:status")
+// Заголовок картки є SPA-посиланням <a href="#/books/:id" data-link>.
 // ============================================================================
 const BookRow = {
     props: {
-        id: {
-            type: Number,
-            required: true
-        },
-        title: {
-            type: String,
-            required: true
-        },
-        author: {
-            type: String,
-            required: true
-        },
-        pages: {
-            type: Number,
-            required: true
-        },
-        currentPage: {
-            type: Number,
-            default: 0
-        },
-        status: {
-            type: String,
-            required: true
-        },
-        rating: {
-            type: Number,
-            default: 5
-        }
+        id: { type: Number, required: true },
+        title: { type: String, required: true },
+        author: { type: String, required: true },
+        pages: { type: Number, required: true },
+        currentPage: { type: Number, default: 0 },
+        status: { type: String, required: true },
+        rating: { type: Number, default: 5 }
     },
     emits: ['toggle-status', 'update-rating', 'update-progress', 'delete-book'],
     computed: {
         statusText() {
-            const labels = {
-                'not-reading': 'Не почато',
-                'reading': 'Читається',
-                'finished': 'Прочитано'
-            };
-            return labels[this.status] || 'Не почато';
+            return STATUS_LABELS[this.status] || 'Не почато';
         },
         isFinished() {
             return this.status === 'finished';
         },
-        // Поточний стан прогресу, обчислений функцією calculateReadingProgress()
         progress() {
             return calculateReadingProgress(this.currentPage, this.pages);
         },
@@ -315,7 +381,6 @@ const BookRow = {
                 rating: Number(event.target.value)
             });
         },
-        // Зміна поточної сторінки на крок (-10 або +10) із обмеженням [0, pages]
         stepPage(delta) {
             const nextPage = Math.min(this.pages, Math.max(0, this.progress.currentPage + delta));
             if (nextPage === this.progress.currentPage) return;
@@ -324,7 +389,6 @@ const BookRow = {
                 currentPage: nextPage
             });
         },
-        // Ручне введення поточної сторінки у полі вводу
         onPageInputChange(event) {
             const raw = Number(event.target.value);
             const clamped = Number.isNaN(raw)
@@ -352,7 +416,16 @@ const BookRow = {
             :data-pages="pages"
         >
             <div class="book-card-header">
-                <h3>{{ title }}</h3>
+                <h3>
+                    <a
+                        :href="'#/books/' + id"
+                        data-link
+                        class="book-title-link"
+                        title="Відкрити сторінку деталей книги"
+                    >
+                        {{ title }}
+                    </a>
+                </h3>
                 <button
                     type="button"
                     class="book-delete-btn"
@@ -365,7 +438,6 @@ const BookRow = {
             </div>
             <p class="book-author"><strong>Автор: </strong><span>{{ author }}</span></p>
 
-            <!-- КП №12 (Варіант 9): CSS-анімований прогрес-бар «Сторінка X із Y» -->
             <div class="reading-progress">
                 <div class="reading-progress__meta">
                     <span>Стор. {{ progress.currentPage }} із {{ progress.totalPages }}</span>
@@ -463,7 +535,7 @@ const BookRow = {
 };
 
 // ============================================================================
-// Батьківський застосунок Vue 3
+// Батьківський застосунок Vue 3 із інтегрованим клієнтським роутером
 // ============================================================================
 Vue.createApp({
     components: {
@@ -471,11 +543,16 @@ Vue.createApp({
     },
     data() {
         return {
+            // Стан клієнтського SPA-роутера (КП №13)
+            currentPath: '/',
+            currentView: 'home',
+            routeParams: {},
+            lastCreatedBook: null,
+
             books: [],
             statusFilter: 'all',
             storageError: '',
 
-            // Реактивний стан форми додавання книги
             newBook: {
                 title: '',
                 author: '',
@@ -485,7 +562,6 @@ Vue.createApp({
                 rating: 5
             },
 
-            // Реактивний стан пошуку книг через Open Library API
             searchQuery: '',
             lastSearchQuery: '',
             searchStatus: '',
@@ -495,7 +571,26 @@ Vue.createApp({
         };
     },
     computed: {
-        // Чи заблоковане поле поточної сторінки для поточного статусу
+        // Заголовок сторінки списку залежно від поточного маршруту ("/" або "/status/:status")
+        listPageTitle() {
+            if (this.currentView === 'status' && STATUS_LABELS[this.routeParams.status]) {
+                return `Мої книги — ${STATUS_LABELS[this.routeParams.status]}`;
+            }
+            return 'Мої книги';
+        },
+        // Знаходить книгу за параметром :id на маршруті "/books/:id"
+        selectedBook() {
+            if (this.currentView !== 'detail') return null;
+            const targetId = Number(this.routeParams.id);
+            if (!Number.isInteger(targetId)) return null;
+            return this.books.find(book => book.id === targetId) || null;
+        },
+        selectedBookProgress() {
+            if (!this.selectedBook) {
+                return { currentPage: 0, totalPages: 1, percent: 0 };
+            }
+            return calculateReadingProgress(this.selectedBook.currentPage, this.selectedBook.pages);
+        },
         isCurrentPageLocked() {
             const pages = Number(this.newBook.pages);
             if (this.newBook.status === 'not-reading' || this.newBook.status === 'finished') {
@@ -503,7 +598,6 @@ Vue.createApp({
             }
             return this.newBook.status === 'reading' && pages === 1;
         },
-        // Мінімально допустима поточна сторінка
         currentPageMin() {
             const pages = Number(this.newBook.pages);
             if (this.newBook.status === 'not-reading') return 0;
@@ -512,7 +606,6 @@ Vue.createApp({
             }
             return pages === 1 ? 0 : 1;
         },
-        // Максимально допустима поточна сторінка
         currentPageMax() {
             const pages = Number(this.newBook.pages);
             const hasValidTotal = Number.isSafeInteger(pages) && pages > 0;
@@ -524,7 +617,6 @@ Vue.createApp({
             if (!hasValidTotal) return 9999;
             return pages === 1 ? 0 : pages - 1;
         },
-        // Підказка в полі залежно від статусу та кількості сторінок
         currentPagePlaceholder() {
             const pages = Number(this.newBook.pages);
             const hasValidTotal = Number.isSafeInteger(pages) && pages > 0;
@@ -556,21 +648,80 @@ Vue.createApp({
         finishedPagesTotal() {
             return totalReadPages(this.books);
         },
-        // Загальна кількість сторінок усіх книг у бібліотеці
         totalPagesAll() {
             return this.books.reduce((sum, book) => sum + book.pages, 0);
         },
-        // Сумарна кількість прочитаних сторінок з урахуванням книг у процесі читання
         totalCurrentPages() {
             return this.books.reduce((sum, book) => sum + book.currentPage, 0);
         },
-        // Загальний відсоток прогресу читання для анімованої смуги в aside
         overallProgressPercent() {
             if (this.totalPagesAll === 0) return 0;
             return calculateReadingProgress(this.totalCurrentPages, this.totalPagesAll).percent;
         }
     },
     methods: {
+        // КП №13 (Кроки 4, 7, 9): Визначає поточний шлях, зіставляє з routes і викликає view-функцію
+        handleRouteChange() {
+            const path = getCurrentHashPath();
+            this.currentPath = path;
+
+            const matched = matchRoute(path);
+            if (matched) {
+                matched.view(matched.params, this);
+            } else {
+                renderNotFoundView(this);
+            }
+        },
+
+        // КП №13 (Крок 6): Перехоплення кліків по внутрішніх SPA-посиланнях <a data-link>
+        handleDocumentLinkClick(event) {
+            const link = event.target.closest('a[data-link]');
+            if (!link) return;
+            event.preventDefault();
+            const href = link.getAttribute('href') || '#/';
+            navigate(href);
+        },
+
+        // Перемикання фільтра статусу переводить користувача на відповідний маршрут /status/:status
+        onStatusFilterChange(event) {
+            const selected = event.target.value;
+            if (selected === 'all') {
+                navigate('/');
+            } else {
+                navigate(`/status/${selected}`);
+            }
+        },
+
+        getStatusLabel(status) {
+            return STATUS_LABELS[status] || 'Не почато';
+        },
+
+        getProgressFillClass(percent) {
+            if (percent >= 100) return 'reading-progress__fill--finished';
+            if (percent > 0) return 'reading-progress__fill--reading';
+            return 'reading-progress__fill--not-reading';
+        },
+
+        stepSelectedBookPage(delta) {
+            if (!this.selectedBook) return;
+            const nextPage = Math.min(
+                this.selectedBook.pages,
+                Math.max(0, this.selectedBookProgress.currentPage + delta)
+            );
+            if (nextPage === this.selectedBookProgress.currentPage) return;
+            this.updateProgress({ id: this.selectedBook.id, currentPage: nextPage });
+        },
+
+        onSelectedBookPageChange(event) {
+            if (!this.selectedBook) return;
+            const raw = Number(event.target.value);
+            const clamped = Number.isNaN(raw)
+                ? this.selectedBookProgress.currentPage
+                : Math.min(this.selectedBook.pages, Math.max(0, Math.floor(raw)));
+            event.target.value = clamped;
+            this.updateProgress({ id: this.selectedBook.id, currentPage: clamped });
+        },
+
         async refreshBooksFromDB() {
             try {
                 const dbBooks = await getAllItems();
@@ -588,7 +739,6 @@ Vue.createApp({
             return Math.max(...this.books.map(b => Number(b.id) || 0)) + 1;
         },
 
-        // Зміна статусу книги по колу з автоматичною синхронізацією currentPage
         async toggleStatus(id) {
             const book = this.books.find(item => item.id === id);
             if (!book) return;
@@ -630,7 +780,6 @@ Vue.createApp({
             }
         },
 
-        // КП №12 (Крок 6): Оновлення поточної сторінки книги та синхронізація статусу й IndexedDB
         async updateProgress({ id, currentPage }) {
             const book = this.books.find(item => item.id === id);
             if (!book) return;
@@ -685,6 +834,8 @@ Vue.createApp({
         },
 
         async removeBook(id) {
+            const wasOnDetail = this.currentView === 'detail' && Number(this.routeParams.id) === Number(id);
+
             try {
                 await deleteItem(id);
                 await this.refreshBooksFromDB();
@@ -693,6 +844,11 @@ Vue.createApp({
                 this.storageError = 'Не вдалося видалити книгу з IndexedDB. Зміни застосовано в localStorage.';
                 this.books = this.books.filter(book => book.id !== id);
                 saveToLocalStorage(this.books);
+            }
+
+            // Якщо видалили книгу зі сторінки її деталей — повертаємося на головну
+            if (wasOnDetail) {
+                navigate('/');
             }
         },
 
@@ -732,7 +888,6 @@ Vue.createApp({
             }
         },
 
-        // Перевіряє поточну сторінку та її відповідність обраному статусу
         validateCurrentPage(inputEl) {
             if (!inputEl) return;
             const rawValue = String(inputEl.value).trim();
@@ -776,14 +931,12 @@ Vue.createApp({
             }
         },
 
-        // Блокує символи, що дозволяють експоненційний, від’ємний або дробовий запис
         blockInvalidNumberKeys(event) {
             if (['e', 'E', '+', '-', '.', ','].includes(event.key)) {
                 event.preventDefault();
             }
         },
 
-        // Приводить newBook.currentPage у відповідність до обраного статусу й кількості сторінок
         syncNewBookCurrentPage() {
             const pages = Number(this.newBook.pages);
             const hasValidTotal = Number.isSafeInteger(pages) && pages > 0;
@@ -799,7 +952,6 @@ Vue.createApp({
                 return;
             }
 
-            // Статус 'reading'
             if (hasValidTotal && pages === 1) {
                 this.newBook.currentPage = 0;
                 return;
@@ -816,7 +968,6 @@ Vue.createApp({
             }
         },
 
-        // Не дозволяє ввести значення поза допустимим діапазоном під час набору
         onNewBookCurrentPageInput(inputEl) {
             if (!inputEl) return;
 
@@ -832,12 +983,8 @@ Vue.createApp({
                 return;
             }
 
-            let num = Math.floor(Number(raw));
-            if (Number.isNaN(num)) {
-                this.newBook.currentPage = '';
-                inputEl.value = '';
-            } else if (num < this.currentPageMin) {
-                // Якщо ввели 0 для статусу «Читається» — не пропускаємо його
+            const num = Math.floor(Number(raw));
+            if (Number.isNaN(num) || num < this.currentPageMin) {
                 this.newBook.currentPage = '';
                 inputEl.value = '';
             } else if (num > this.currentPageMax) {
@@ -907,6 +1054,7 @@ Vue.createApp({
                 saveToLocalStorage(this.books);
             }
 
+            this.lastCreatedBook = { id: createdBook.id, title: createdBook.title };
             this.newBook.title = '';
             this.newBook.author = '';
             this.newBook.pages = '';
@@ -981,8 +1129,6 @@ Vue.createApp({
         }
     },
     async mounted() {
-        this.initFormValidation();
-
         try {
             const booksFromDB = await migrateFromLocalStorageIfNeeded();
             this.books = booksFromDB;
@@ -995,11 +1141,23 @@ Vue.createApp({
             saveToLocalStorage(this.books);
         }
 
+        // Ініціалізуємо SPA-маршрутизацію та підписуємося на hashchange і кліки по data-link
+        if (!location.hash) {
+            location.hash = '#/';
+        }
+        window.addEventListener('hashchange', this.handleRouteChange);
+        document.addEventListener('click', this.handleDocumentLinkClick);
+        this.handleRouteChange();
+
         const total = this.finishedPagesTotal;
         console.log(`Total pages of finished books: ${total}`);
 
         const days = 10;
         const pagesPerDayResult = pagesPerDay(total, days);
         console.log(`Pages to read per day over ${days} days: ${pagesPerDayResult}`);
+    },
+    beforeUnmount() {
+        window.removeEventListener('hashchange', this.handleRouteChange);
+        document.removeEventListener('click', this.handleDocumentLinkClick);
     }
 }).mount('#app');

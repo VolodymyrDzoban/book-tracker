@@ -14,28 +14,237 @@
     <script src="js/script.js" defer></script>
 </head>
 <body>
-    <header>
-        <h1>Трекер прочитаних книг</h1>
-        <nav>
-            <ul>
-                <li><a href="#add-book">➕ Додати книгу</a></li>
-                <li><a href="#my-books">📚 Мої книги</a></li>
-                <li><a href="#find-books">🔎 Знайти книги</a></li>
-                <li><a href="#reading-stats">📊 Статистика</a></li>
-            </ul>
-        </nav>
-    </header>
-
-    <!-- Кореневий контейнер Vue-застосунку -->
+    <!-- Кореневий контейнер SPA-застосунку (display: contents зберігає CSS Grid на body) -->
     <div id="app" class="app-layout">
-        <main>
+        <header>
+            <h1>
+                <a href="#/" data-link class="brand-link">Трекер прочитаних книг</a>
+            </h1>
+            <nav aria-label="Головна навігація">
+                <ul>
+                    <li>
+                        <a href="#/" data-link :class="{ 'nav-active': currentView === 'home' }">
+                            📚 Усі книги
+                        </a>
+                    </li>
+                    <li>
+                        <a href="#/status/reading" data-link :class="{ 'nav-active': currentView === 'status' && routeParams.status === 'reading' }">
+                            📖 Читається
+                        </a>
+                    </li>
+                    <li>
+                        <a href="#/status/finished" data-link :class="{ 'nav-active': currentView === 'status' && routeParams.status === 'finished' }">
+                            ✅ Прочитано
+                        </a>
+                    </li>
+                    <li>
+                        <a href="#/status/not-reading" data-link :class="{ 'nav-active': currentView === 'status' && routeParams.status === 'not-reading' }">
+                            📌 Не почато
+                        </a>
+                    </li>
+                    <li>
+                        <a href="#/add" data-link :class="{ 'nav-active': currentView === 'add' }">
+                            ➕ Додати книгу
+                        </a>
+                    </li>
+                    <li>
+                        <a href="#/search" data-link :class="{ 'nav-active': currentView === 'search' }">
+                            🔎 Знайти книги
+                        </a>
+                    </li>
+                </ul>
+            </nav>
+        </header>
+
+        <!-- Єдиний контейнер для рендеру «сторінок» SPA без перезавантаження браузера -->
+        <main id="router-view">
             <!-- Повідомлення користувачу, якщо IndexedDB недоступна -->
             <div v-if="storageError" id="storage-error" class="storage-alert" role="alert">
                 <p>{{ storageError }}</p>
             </div>
 
-            <section id="add-book">
+            <!-- МАРШРУТИ "/" ТА "/status/:status" — список книг (повторно використовує BookRow та IndexedDB) -->
+            <section v-if="currentView === 'home' || currentView === 'status'" id="my-books">
+                <h2>{{ listPageTitle }}</h2>
+
+                <!-- Фільтр за статусом синхронізований із клієнтським маршрутом /status/:status -->
+                <div class="filter-bar" role="region" aria-label="Фільтр книг за статусом">
+                    <label for="status-filter">Фільтр за статусом:</label>
+                    <select id="status-filter" :value="statusFilter" @change="onStatusFilterChange">
+                        <option value="all">Усі книги ({{ books.length }})</option>
+                        <option value="reading">Читається ({{ readingCount }})</option>
+                        <option value="finished">Прочитано ({{ finishedCount }})</option>
+                        <option value="not-reading">Не почато ({{ notReadingCount }})</option>
+                    </select>
+                </div>
+
+                <p v-if="filteredBooks.length === 0" class="empty-books-msg" role="status">
+                    За обраним статусом книг немає.
+                    <a v-if="currentView === 'status'" href="#/" data-link class="inline-spa-link">
+                        Показати всі книги
+                    </a>
+                </p>
+
+                <!-- Рендер списку циклом v-for із обов'язковим :key за унікальним id -->
+                <div class="cards" id="books-list" v-else>
+                    <book-row
+                        v-for="book in filteredBooks"
+                        :key="book.id"
+                        :id="book.id"
+                        :title="book.title"
+                        :author="book.author"
+                        :pages="book.pages"
+                        :current-page="book.currentPage"
+                        :status="book.status"
+                        :rating="book.rating"
+                        @toggle-status="toggleStatus"
+                        @update-rating="updateRating"
+                        @update-progress="updateProgress"
+                        @delete-book="removeBook"
+                    ></book-row>
+                </div>
+            </section>
+
+            <!-- МАРШРУТ "/books/:id" — сторінка деталей однієї книги -->
+            <section v-else-if="currentView === 'detail'" id="book-detail" class="spa-panel">
+                <div class="detail-top-bar">
+                    <a href="#/" data-link class="spa-back-link">← До списку книг</a>
+                </div>
+
+                <article v-if="selectedBook" class="book-detail-card">
+                    <div class="book-detail-header">
+                        <h2>{{ selectedBook.title }}</h2>
+                        <span class="book-detail-id">ID #{{ selectedBook.id }}</span>
+                    </div>
+
+                    <dl class="book-detail-meta">
+                        <div>
+                            <dt>Автор:</dt>
+                            <dd>{{ selectedBook.author }}</dd>
+                        </div>
+                        <div>
+                            <dt>Кількість сторінок:</dt>
+                            <dd>{{ selectedBook.pages }}</dd>
+                        </div>
+                        <div>
+                            <dt>Оцінка:</dt>
+                            <dd>
+                                <select
+                                    class="detail-select"
+                                    :value="selectedBook.rating"
+                                    :aria-label="'Оцінка книги ' + selectedBook.title"
+                                    @change="updateRating({ id: selectedBook.id, rating: Number($event.target.value) })"
+                                >
+                                    <option :value="5">5 ★ — Відмінно</option>
+                                    <option :value="4">4 ★ — Добре</option>
+                                    <option :value="3">3 ★ — Нормально</option>
+                                    <option :value="2">2 ★ — Слабко</option>
+                                    <option :value="1">1 ★ — Погано</option>
+                                </select>
+                            </dd>
+                        </div>
+                        <div>
+                            <dt>Статус:</dt>
+                            <dd class="detail-status-actions">
+                                <button
+                                    type="button"
+                                    class="spa-btn"
+                                    @click="toggleStatus(selectedBook.id)"
+                                >
+                                    {{ getStatusLabel(selectedBook.status) }} (змінити)
+                                </button>
+                                <a
+                                    :href="'#/status/' + selectedBook.status"
+                                    data-link
+                                    class="inline-spa-link"
+                                >
+                                    Усі книги з цим статусом
+                                </a>
+                            </dd>
+                        </div>
+                    </dl>
+
+                    <!-- Прогрес-бар читання на сторінці деталей -->
+                    <div class="reading-progress reading-progress--detail">
+                        <div class="reading-progress__meta">
+                            <span>
+                                Сторінка {{ selectedBookProgress.currentPage }} із {{ selectedBookProgress.totalPages }}
+                            </span>
+                            <span class="reading-progress__percent">{{ selectedBookProgress.percent }}%</span>
+                        </div>
+                        <div
+                            class="reading-progress__track reading-progress__track--overall"
+                            role="progressbar"
+                            :aria-valuenow="selectedBookProgress.currentPage"
+                            aria-valuemin="0"
+                            :aria-valuemax="selectedBookProgress.totalPages"
+                            :aria-label="'Прогрес читання книги ' + selectedBook.title"
+                        >
+                            <div
+                                class="reading-progress__fill"
+                                :class="getProgressFillClass(selectedBookProgress.percent)"
+                                :style="{ width: selectedBookProgress.percent + '%' }"
+                            ></div>
+                        </div>
+                        <div class="reading-progress__controls">
+                            <button
+                                type="button"
+                                class="progress-step-btn"
+                                :disabled="selectedBookProgress.currentPage <= 0"
+                                @click="stepSelectedBookPage(-10)"
+                            >
+                                −10
+                            </button>
+                            <input
+                                type="number"
+                                class="progress-page-input"
+                                :value="selectedBookProgress.currentPage"
+                                min="0"
+                                :max="selectedBookProgress.totalPages"
+                                :aria-label="'Поточна сторінка книги ' + selectedBook.title"
+                                @change="onSelectedBookPageChange"
+                                @keydown="blockInvalidNumberKeys"
+                            >
+                            <button
+                                type="button"
+                                class="progress-step-btn"
+                                :disabled="selectedBookProgress.currentPage >= selectedBookProgress.totalPages"
+                                @click="stepSelectedBookPage(10)"
+                            >
+                                +10
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="book-detail-footer">
+                        <button
+                            type="button"
+                            class="spa-btn spa-btn--danger"
+                            @click="removeBook(selectedBook.id)"
+                        >
+                            Видалити книгу
+                        </button>
+                    </div>
+                </article>
+
+                <div v-else class="not-found-box" role="status">
+                    <h2>Книгу не знайдено</h2>
+                    <p>Книги з ідентифікатором «{{ routeParams.id }}» немає у вашій бібліотеці.</p>
+                    <a href="#/" data-link class="spa-btn">Повернутися на головну</a>
+                </div>
+            </section>
+
+            <!-- МАРШРУТ "/add" — форма додавання нової книги -->
+            <section v-else-if="currentView === 'add'" id="add-book">
                 <h2>Додати книгу</h2>
+
+                <div v-if="lastCreatedBook" class="add-success-banner" role="status">
+                    <span>Книгу «{{ lastCreatedBook.title }}» додано.</span>
+                    <a :href="'#/books/' + lastCreatedBook.id" data-link class="inline-spa-link">
+                        Відкрити картку
+                    </a>
+                </div>
+
                 <form action="#" method="post" @submit.prevent="handleAddBook" ref="addBookForm">
                     <div>
                         <label for="book-title">Назва книги:</label>
@@ -83,7 +292,7 @@
                         >
                     </div>
 
-                   <div>
+                    <div>
                         <label for="book-current-page">Поточна сторінка:</label>
                         <input
                             type="number"
@@ -130,45 +339,8 @@
                 </form>
             </section>
 
-            <section id="my-books">
-                <h2>Мої книги</h2>
-
-                <!-- Фільтр за статусом, що застосовується до масиву, отриманого з getAllItems() -->
-                <div class="filter-bar" role="region" aria-label="Фільтр книг за статусом">
-                    <label for="status-filter">Фільтр за статусом:</label>
-                    <select id="status-filter" v-model="statusFilter">
-                        <option value="all">Усі книги ({{ books.length }})</option>
-                        <option value="reading">Читається ({{ readingCount }})</option>
-                        <option value="finished">Прочитано ({{ finishedCount }})</option>
-                        <option value="not-reading">Не почато ({{ notReadingCount }})</option>
-                    </select>
-                </div>
-
-                <p v-if="filteredBooks.length === 0" class="empty-books-msg" role="status">
-                    За обраним фільтром книг немає.
-                </p>
-
-                <!-- Рендер списку циклом v-for із обов'язковим :key за унікальним id -->
-                <div class="cards" id="books-list" v-else>
-                    <book-row
-                        v-for="book in filteredBooks"
-                        :key="book.id"
-                        :id="book.id"
-                        :title="book.title"
-                        :author="book.author"
-                        :pages="book.pages"
-                        :current-page="book.currentPage"
-                        :status="book.status"
-                        :rating="book.rating"
-                        @toggle-status="toggleStatus"
-                        @update-rating="updateRating"
-                        @update-progress="updateProgress"
-                        @delete-book="removeBook"
-                    ></book-row>
-                </div>
-            </section>
-
-            <section id="find-books">
+            <!-- МАРШРУТ "/search" — пошук через Open Library Search API -->
+            <section v-else-if="currentView === 'search'" id="find-books">
                 <h2>Знайти книги</h2>
                 <form id="book-search-form" @submit.prevent="handleSearchSubmit">
                     <label for="book-search-title">Назва книги:</label>
@@ -210,6 +382,15 @@
                     </article>
                 </div>
             </section>
+
+            <!-- ОБРОБКА НЕІСНУЮЧОГО МАРШРУТУ (404) -->
+            <section v-else id="not-found" class="spa-panel">
+                <div class="not-found-box" role="alert">
+                    <h2>404 — Сторінку не знайдено</h2>
+                    <p>Маршрут «{{ currentPath }}» не існує у цьому застосунку.</p>
+                    <a href="#/" data-link class="spa-btn">Повернутися на головну</a>
+                </div>
+            </section>
         </main>
 
         <aside id="reading-stats">
@@ -219,7 +400,7 @@
             <p id="reading-count">Читається: {{ readingCount }}</p>
             <p id="not-reading-count">Не почато: {{ notReadingCount }}</p>
 
-            <!-- Загальний CSS-анімований прогрес-бар читання всієї бібліотеки (КП №12, Варіант 9) -->
+            <!-- Загальний CSS-анімований прогрес-бар читання всієї бібліотеки -->
             <div class="overall-progress">
                 <p class="overall-progress__label">
                     Сторінок: {{ totalCurrentPages }} із {{ totalPagesAll }} ({{ overallProgressPercent }}%)
