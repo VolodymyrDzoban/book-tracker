@@ -8,6 +8,14 @@ const path = require('path');
 const app = express();
 const PORT = process.env.PORT || 3000;
 
+// Базові заголовки безпеки (КП №15): захист від MIME-sniffing та clickjacking
+app.use((req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    next();
+});
+
 // Шлях до кореня клієнтського застосунку та файлу локальних даних
 const CLIENT_ROOT = path.join(__dirname, '..');
 const BOOKS_FILE = path.join(__dirname, 'data', 'books.json');

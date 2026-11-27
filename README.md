@@ -1,2 +1,17 @@
-# book-tracker
-University practices on programming web-applications
+# Трекер прочитаних книг (Варіант 9)
+
+Навчальний SPA-вебзастосунок із курсу «Програмування веб-застосувань».
+
+## Функціональність
+- Адаптивна верстка в стилі «Особиста бібліотека» (HTML5, CSS Grid/Flexbox).
+- Компонентна архітектура на **Vue 3** (CDN) без ручних маніпуляцій DOM.
+- Збереження бібліотеки в **IndexedDB** (`BookTrackerDB` / `books`) із резервним дублюванням у `localStorage` та одноразовою міграцією.
+- CSS-анімований прогрес-бар читання «Сторінка X із Y» та статус-залежна валідація форми додавання книги.
+- Клієнтська hash-based SPA-маршрутизація (`#/`, `#/books/:id`, `#/status/:status`, `#/add`, `#/search`, 404).
+- Локальний **Node.js + Express** сервер (`server/server.js`) із роздачею статики та JSON API (`GET /api/books`, `GET /api/books/:id`).
+
+## Запуск проєкту
+```bash
+cd server
+npm install
+npm start
